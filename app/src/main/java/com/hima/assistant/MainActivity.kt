@@ -14,6 +14,14 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -21,6 +29,14 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var message: TextView
     private var tts: TextToSpeech? = null
+
+    private val activityScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val model by lazy {
+        Firebase.ai(backend = GenerativeBackend.googleAI())
+            .generativeModel("gemini-4-hydrogen")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +69,6 @@ class MainActivity : Activity() {
         heading.typeface = Typeface.DEFAULT_BOLD
 
         status = makeText("SYSTEM READY", 14f, cyan)
-
         val orb = makeText("◉", 110f, cyan)
 
         message = makeText(
@@ -113,6 +128,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun askGemini(userText: String) {
+        status.text = "GEMINI SOCH RAHA HAI..."
+
+        activityScope.launch {
+            try {
+                val prompt = """
+                    You are HIMA AI, a helpful voice assistant.
+                    Reply naturally and briefly in the same language
+                    the user speaks. Support Hindi, English and Odia.
+                    User says: $userText
+                """.trimIndent()
+
+                val response = model.generateContent(prompt)
+                val answer = response.text
+                    ?: "Mujhe abhi jawab nahi mila."
+
+                message.text = answer
+                status.text = "HIMA AI READY"
+
+                tts?.speak(
+                    answer,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "hima_reply"
+                )
+
+            } catch (e: Exception) {
+                status.text = "GEMINI CONNECTION ERROR"
+                message.text =
+                    "Gemini se connect nahi ho paya.\n${e.localizedMessage}"
+            }
+        }
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -146,18 +195,15 @@ class MainActivity : Activity() {
 
             if (spokenText != null) {
                 message.text = "Tumne kaha:\n$spokenText"
-                status.text = "VOICE RECEIVED"
-                tts?.speak(
-                    "Tumne kaha $spokenText",
-                    TextToSpeech.QUEUE_FLUSH,
-                    null,
-                    "hima_reply"
-                )
+                askGemini(spokenText)
+            } else {
+                status.text = "VOICE NOT RECEIVED"
             }
         }
     }
 
     override fun onDestroy() {
+        activityScope.cancel()
         tts?.shutdown()
         super.onDestroy()
     }
