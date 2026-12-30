@@ -2,6 +2,11 @@ package com.hima.assistant
 
 import android.app.Activity
 import android.os.Bundle
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -9,102 +14,151 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Locale
 
 class MainActivity : Activity() {
 
-    private fun makeText(
-        value: String,
-        size: Float,
-        color: Int
-    ): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            gravity = Gravity.CENTER
-        }
-    }
+    private lateinit var status: TextView
+    private lateinit var message: TextView
+    private var tts: TextToSpeech? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val cyan = Color.rgb(0, 230, 255)
         val white = Color.WHITE
-        val background = Color.rgb(5, 12, 30)
+
+        tts = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("hi", "IN")
+            }
+        }
 
         val layout = LinearLayout(this)
         layout.orientation = LinearLayout.VERTICAL
         layout.gravity = Gravity.CENTER
         layout.setPadding(24, 30, 24, 30)
-        layout.setBackgroundColor(background)
+        layout.setBackgroundColor(Color.rgb(5, 12, 30))
+
+        fun makeText(value: String, size: Float, color: Int): TextView {
+            return TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                gravity = Gravity.CENTER
+            }
+        }
 
         val heading = makeText("H I M A   A I", 30f, cyan)
         heading.typeface = Typeface.DEFAULT_BOLD
 
-        val subtitle = makeText(
-            "YOUR PERSONAL AI ASSISTANT",
-            12f,
-            white
-        )
+        status = makeText("SYSTEM READY", 14f, cyan)
 
-        val status = makeText(
-            "SYSTEM READY",
-            14f,
-            cyan
-        )
+        val orb = makeText("◉", 110f, cyan)
 
-        val orb = makeText("◉", 125f, cyan)
-        orb.setPadding(0, 35, 0, 35)
-
-        val assistantName = makeText(
-            "HIMA",
-            28f,
-            white
-        )
-        assistantName.typeface = Typeface.DEFAULT_BOLD
-
-        val message = makeText(
-            "Hello! I am HIMA AI.\nYour assistant is ready.",
+        message = makeText(
+            "Hello! Main HIMA AI hoon.\nMujhse baat karne ke liye button dabao.",
             16f,
             white
         )
 
-        val startButton = Button(this)
-        startButton.text = "START HIMA"
-        startButton.setTextColor(Color.BLACK)
-        startButton.background = GradientDrawable().apply {
+        val button = Button(this)
+        button.text = "TALK TO HIMA"
+        button.setTextColor(Color.BLACK)
+        button.background = GradientDrawable().apply {
             setColor(cyan)
             cornerRadius = 30f
         }
 
-        startButton.setOnClickListener {
-            status.text = "INTERFACE ACTIVE"
-            message.text = "Hello! HIMA is ready.\nVoice features coming soon."
-            startButton.text = "HIMA ACTIVE"
+        button.setOnClickListener {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(
+                    arrayOf(Manifest.permission.RECORD_AUDIO), 101
+                )
+            } else {
+                listen()
+            }
         }
 
-        val footer = makeText(
-            "AI ASSISTANT  •  VERSION 1.0",
-            11f,
-            cyan
-        )
-
         layout.addView(heading)
-        layout.addView(subtitle)
         layout.addView(status)
         layout.addView(orb)
-        layout.addView(assistantName)
         layout.addView(message)
 
         val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            65
+            LinearLayout.LayoutParams.MATCH_PARENT, 65
         )
         params.setMargins(10, 25, 10, 20)
-        layout.addView(startButton, params)
-
-        layout.addView(footer)
+        layout.addView(button, params)
 
         setContentView(layout)
+    }
+
+    private fun listen() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        intent.putExtra(
+            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+        )
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "HIMA ko kuch bolo")
+
+        try {
+            status.text = "LISTENING..."
+            startActivityForResult(intent, 102)
+        } catch (e: Exception) {
+            status.text = "VOICE SERVICE NOT AVAILABLE"
+            message.text = "Voice recognition service nahi mil rahi."
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults
+        )
+
+        if (requestCode == 101 &&
+            grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            listen()
+        } else {
+            status.text = "MICROPHONE PERMISSION REQUIRED"
+        }
+    }
+
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == 102 && resultCode == RESULT_OK) {
+            val results = data?.getStringArrayListExtra(
+                RecognizerIntent.EXTRA_RESULTS
+            )
+            val spokenText = results?.firstOrNull()
+
+            if (spokenText != null) {
+                message.text = "Tumne kaha:\n$spokenText"
+                status.text = "VOICE RECEIVED"
+                tts?.speak(
+                    "Tumne kaha $spokenText",
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "hima_reply"
+                )
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        super.onDestroy()
     }
 }
