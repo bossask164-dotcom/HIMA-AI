@@ -27,14 +27,17 @@ class MainActivity : Activity() {
 
         val subtitle = TextView(this)
         subtitle.text = "Your Personal AI Assistant"
-        subtitle.textSize = 16f
+        subtitle.textSize = 18f
         subtitle.setTextColor(Color.WHITE)
         subtitle.gravity = Gravity.CENTER
 
         val button = Button(this)
         button.text = "START HIMA"
+
         button.setOnClickListener {
-            subtitle.text = "Hello! I am HIMA AI."
+            subtitle.text = "Hello! I am HIMA AI.\nI am ready!"
+            button.text = "HIMA STARTED"
+            button.isEnabled = false
         }
 
         val space = android.widget.Space(this)
