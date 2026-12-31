@@ -97,6 +97,8 @@ class MainActivity : Activity() {
                     arrayOf(Manifest.permission.RECORD_AUDIO), 101
                 )
             } else {
+                val wakeIntent = Intent(this, HimaWakeService::class.java)
+                startForegroundService(wakeIntent)
                 listen()
             }
         }
@@ -179,6 +181,8 @@ class MainActivity : Activity() {
         if (requestCode == 101 &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            val wakeIntent = Intent(this, HimaWakeService::class.java)
+            startForegroundService(wakeIntent)
             listen()
         } else {
             status.text = "MICROPHONE PERMISSION REQUIRED"
