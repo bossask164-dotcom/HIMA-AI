@@ -2,8 +2,11 @@ package com.hima.assistant
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Build
 import android.Manifest
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -29,10 +32,18 @@ import java.util.Locale
 
 class MainActivity : Activity() {
 
-    private lateinit var status: TextView
-    private lateinit var message: TextView
-    private var tts: TextToSpeech? = null
 
+private lateinit var status: TextView
+private lateinit var message: TextView
+private var tts: TextToSpeech? = null
+
+
+private val wakeReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+        status.text = "HEY JARVIS DETECTED"
+        listen()
+    }
+}
     private val activityScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -43,10 +54,21 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+val filter = android.content.IntentFilter(
+    "com.hima.assistant.WAKE_DETECTED"
+)
+
+if (Build.VERSION.SDK_INT >= 33) {
+    registerReceiver(wakeReceiver, filter, RECEIVER_NOT_EXPORTED)
+} else {
+    registerReceiver(wakeReceiver, filter)
+
+}
         Firebase.initialize(context = this)
         Firebase.appCheck.installAppCheckProviderFactory(DebugAppCheckProviderFactory.getInstance())
 
-        val cyan = Color.rgb(0, 230, 255)
+         val cyan = Color.rgb(0, 230, 255)
         val white = Color.WHITE
 
         tts = TextToSpeech(this) { result ->
@@ -183,37 +205,44 @@ class MainActivity : Activity() {
             grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             val wakeIntent = Intent(this, HimaWakeService::class.java)
             startForegroundService(wakeIntent)
-            listen()
+
         } else {
             status.text = "MICROPHONE PERMISSION REQUIRED"
         }
     }
 
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?
-    ) {
-        super.onActivityResult(requestCode, resultCode, data)
+override fun onActivityResult(
+    requestCode: Int,
+    resultCode: Int,
+    data: Intent?
+) {
+    super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode == 102 && resultCode == RESULT_OK) {
-            val results = data?.getStringArrayListExtra(
-                RecognizerIntent.EXTRA_RESULTS
-            )
-            val spokenText = results?.firstOrNull()
+    if (requestCode == 102 && resultCode == RESULT_OK) {
+        val results = data?.getStringArrayListExtra(
+            RecognizerIntent.EXTRA_RESULTS
+        )
+        val spokenText = results?.firstOrNull()
 
-            if (spokenText != null) {
-                message.text = "Tumne kaha:\n$spokenText"
-                askGemini(spokenText)
-            } else {
-                status.text = "VOICE NOT RECEIVED"
-            }
+        if (spokenText != null) {
+            message.text = "Tumne kaha:\n$spokenText"
+            askGemini(spokenText)
+        } else {
+            status.text = "VOICE NOT RECEIVED"
         }
     }
 
-    override fun onDestroy() {
-        activityScope.cancel()
-        tts?.shutdown()
-        super.onDestroy()
+       if (requestCode == 102) {
+        startForegroundService(
+            Intent(this, HimaWakeService::class.java)
+        )
     }
 }
+
+override fun onDestroy() {
+    unregisterReceiver(wakeReceiver)
+    activityScope.cancel()
+    tts?.shutdown()
+    super.onDestroy()
+}
+    }
